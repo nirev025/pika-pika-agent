@@ -15,7 +15,8 @@
 #    - list your notes    -> reads notes.txt
 #    - simple calculator  -> e.g. "25 * 4 + 10 enna?"
 #    - photo creation     -> "photo: cute cat in forest" (saves .png here)
-#  Video creation is NOT added yet (needs Veo/paid or separate service).
+#    - video creation     -> "video: cat running in forest" (Agnes AI free
+#                            promo API; needs AGNES_API_KEY, see README)
 #  Memory: last chats are saved in memory.json (beside this file),
 #          so PIKA PIKA remembers you next time you run it.
 # ============================================================
@@ -28,13 +29,17 @@ import operator
 import os
 import re
 import sys
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 # ---------- Settings (change these if you like) ----------
 AGENT_NAME = "PIKA PIKA"                 # <-- change name here anytime
 MODEL = "gemini-flash-lite-latest"       # free-tier friendly model
 IMAGE_MODEL = "gemini-2.5-flash-image"  # photo/image creation model
+VIDEO_MODEL = "agnes-video-2.5-flash"   # Agnes AI free-promo video model
+AGNES_BASE = "https://apihub.agnes-ai.com"
 MAX_MEMORY_TURNS = 20                 # how many old messages to remember
 
 # Files live beside this script, wherever you run it from.
@@ -206,15 +211,115 @@ def brain(prompt, api_key):
 # ============================================================
 #  PHOTO / IMAGE CREATION  (Gemini image model)
 # ============================================================
-VIDEO_REPLY = ("Video create panna ippo mudiyadhu Nandhu - adhu Veo / paid "
-               "service venum, planned next. Aana photo/image ippo create "
-               "pannalam: 'photo: cute cat in forest' nu sollunga!")
+VIDEO_NO_KEY_REPLY = (
+    "Video ready panna oru free Agnes key venum Nandhu. "
+    "platform.agnes-ai.com-la free key create panni, Render dashboard-la "
+    "Environment-la AGNES_API_KEY-nu add pannunga (code/chat-la podaadinga!). "
+    "Apram 'video: cute cat running in forest' nu sollunga.")
+VIDEO_HELP_REPLY = (
+    "Video enna madhiri venum Nandhu? Ipdi sollunga: "
+    "'video: cute cat running in forest' - vertical reel size-la "
+    "create pannuren, konjam minutes aagum.")
 
-def parse_video_request(text):
-    """True if user asks to create a video/reel (not supported yet)."""
+def parse_video_description(text):
+    """Return video description if user asks for a video, else ''.
+    Examples: 'video: cat running', 'create video of a sunset',
+    'video create pannu cat running', 'cat running video create pannu'."""
+    t = text.strip()
+    m = re.match(r"(?:video|reel)\s*[:\-]\s*(.+)", t, re.I)
+    if m: return m.group(1).strip()
+    m = re.match(r"(?:create|make|generate)\s+(?:an?\s+)?(?:video|reel)\s+(?:of\s+)?(.+)", t, re.I)
+    if m: return m.group(1).strip()
+    m = re.match(r"(?:video|reel)\s+(?:create|make|generate)\s+pannu\s*[:\-]?\s*(.*)", t, re.I)
+    if m and m.group(1).strip(): return m.group(1).strip()
+    m = re.match(r"(.+?)\s+(?:video|reel)\s+(?:create\s+)?pannu\b.*", t, re.I)
+    if m: return m.group(1).strip()
+    return ""
+
+def is_video_request(text):
+    """True if user asks to create a video/reel (with or without details)."""
+    if parse_video_description(text):
+        return True
     low = text.lower()
     return bool(re.search(r"\b(video|reel)\b", low) and
                 any(w in low for w in ("create", "make", "pannu", "seyyu", "venum", "generate")))
+
+def _agnes_json(url, api_key, payload=None, timeout=60):
+    """One Agnes API call. Returns (status_code, parsed_json_dict)."""
+    data = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(url, data=data, headers={
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key}"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.status, json.load(r)
+
+def _video_url_from(out):
+    """Finished MP4 URL may be top-level, in metadata, or nested in data."""
+    if not isinstance(out, dict):
+        return ""
+    for holder in (out, out.get("metadata") or {}, out.get("data") or {}):
+        if isinstance(holder, dict) and holder.get("url"):
+            return str(holder["url"])
+    data = out.get("data") or {}
+    if isinstance(data, dict):
+        meta = data.get("metadata") or {}
+        if isinstance(meta, dict) and meta.get("url"):
+            return str(meta["url"])
+    return ""
+
+def make_video(description, api_key, timeout=300, poll_interval=5):
+    """Create a video via Agnes AI free promo API (submit + poll).
+    Returns {url} on success or {error: friendly Tanglish} - never raises.
+    Key comes only from AGNES_API_KEY env var (caller passes it in)."""
+    if not api_key:
+        return {"error": VIDEO_NO_KEY_REPLY}
+    payload = {"model": VIDEO_MODEL, "prompt": description, "mode": "text",
+               "size": "720P", "duration": "5", "aspect_ratio": "9:16"}
+    try:
+        _, out = _agnes_json(f"{AGNES_BASE}/v1/videos", api_key, payload)
+    except urllib.error.HTTPError as e:
+        if e.code == 429:
+            return {"error": "Video free limit ippo full Nandhu (oru nimishathukku oru video dhaan). Konjam wait panni marupadi try pannunga."}
+        if e.code in (400, 401, 403):
+            return {"error": "Video create panna mudiyala Nandhu - AGNES_API_KEY wrong / permission problem pola. Render Environment-la key check pannunga."}
+        return {"error": f"Video error {e.code} Nandhu. Konjam apram try pannunga."}
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        return {"error": "Internet / video service problem pola Nandhu. Konjam apram marupadi try pannunga."}
+    video_id = ""
+    if isinstance(out, dict):
+        video_id = str(out.get("video_id") or out.get("id") or
+                       (out.get("data") or {}).get("video_id") or
+                       (out.get("data") or {}).get("id") or "")
+    url = _video_url_from(out)
+    if url:
+        return {"url": url}
+    if not video_id:
+        return {"error": "Video start aagala Nandhu, reply puriyala. Description maathi marupadi try pannunga."}
+    poll_url = (f"{AGNES_BASE}/agnesapi?video_id="
+                f"{urllib.parse.quote(video_id)}&model_name={VIDEO_MODEL}")
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        time.sleep(poll_interval)
+        try:
+            _, out = _agnes_json(poll_url, api_key)
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                continue  # polling too fast; wait and ask again
+            return {"error": f"Video check panna mudiyala Nandhu (error {e.code}). Konjam apram marupadi try pannunga."}
+        except (urllib.error.URLError, TimeoutError, ValueError):
+            continue  # small network hiccup; keep waiting till deadline
+        status = ""
+        if isinstance(out, dict):
+            status = str(out.get("status") or out.get("state") or
+                         (out.get("data") or {}).get("status") or "").lower()
+        url = _video_url_from(out)
+        if status in ("completed", "complete", "succeeded", "success", "done") and url:
+            return {"url": url}
+        if status in ("failed", "failure", "error", "cancelled", "canceled"):
+            return {"error": "Aiyo Nandhu, video create aagala (service failed). Description konjam maathi marupadi try pannunga."}
+        if url and status not in ("processing", "pending", "queued", "running", "in_progress"):
+            return {"url": url}
+    return {"error": "Video innum ready aagala Nandhu, romba time aagudhu. Konjam neram kalichu marupadi try pannunga."}
 
 def parse_image_request(text):
     """Return image description if user asks for a photo, else ''.
@@ -306,10 +411,18 @@ def main():
             print(f"{AGENT_NAME}: Bye Nandhu, paakalaam!")
             break
 
-        # Video: honest reply, no fake creation.
-        if parse_video_request(user):
-            print(f"{AGENT_NAME}: {VIDEO_REPLY}")
-            memory += [f"Nandhu: {user}", f"{AGENT_NAME}: {VIDEO_REPLY}"]
+        # Video: Agnes AI free promo API (needs AGNES_API_KEY env var).
+        if is_video_request(user):
+            vid_desc = parse_video_description(user)
+            if not vid_desc:
+                reply = VIDEO_HELP_REPLY
+            else:
+                print(f"{AGENT_NAME}: Video create pannuren Nandhu, konjam minutes aagum, wait...")
+                result = make_video(vid_desc, os.environ.get("AGNES_API_KEY", "").strip())
+                reply = (f"Video ready Nandhu! {result['url']}" if "url" in result
+                         else result["error"])
+            print(f"{AGENT_NAME}: {reply}")
+            memory += [f"Nandhu: {user}", f"{AGENT_NAME}: {reply}"]
             save_memory(memory); continue
         # Photo: create + save file beside script.
         img_desc = parse_image_request(user)

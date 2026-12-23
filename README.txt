@@ -77,8 +77,23 @@ Uses Gemini image model gemini-2.5-flash-image with same GEMINI_API_KEY.
 Note: free plan / free limit may block or limit photos - agent will say so
 in Tanglish if that happens. Wait and try again, or check AI Studio quota.
 
-VIDEO CREATION - NOT YET
-------------------------
-PIKA PIKA cannot create videos yet. Video needs Veo / a paid plan or a
-separate video service - planned next, not faked. If you ask for a video,
-agent will tell you this honestly and offer photo creation instead.
+VIDEO CREATION (new - free Agnes AI promo)
+------------------------------------------
+Say:  video: cute cat running in forest
+  or: create video of a sunset beach
+Web version shows the video player inside the chat page.
+PC version prints the video link (open it in browser to watch/save).
+Videos are vertical 9:16 (reel size), 720P, about 5 seconds, and take
+a few minutes to create - wait patiently after sending.
+
+One-time setup (free, no card):
+  1) Go to https://platform.agnes-ai.com and create a free API key.
+     NEVER share it, never paste it in chat.
+  2) Render: your service -> Environment -> Add
+     AGNES_API_KEY = your Agnes key. Save (service redeploys itself).
+  3) PC version: set AGNES_API_KEY=your_key_here  before python agent.py
+
+Honest limits: Agnes video (agnes-video-2.5-flash) is a limited-time
+free promotion, roughly 1 video per minute. The free offer may end or
+change anytime; if it does, PIKA PIKA will say so in Tanglish instead
+of faking a video. Google Veo is still paid-only, not used here.

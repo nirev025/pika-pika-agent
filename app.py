@@ -1,10 +1,12 @@
 # PIKA PIKA web chat - stdlib only, ready for free Render hosting.
 # Run locally:  set GEMINI_API_KEY=your_key_here  then  python app.py
-# On Render: set GEMINI_API_KEY in dashboard Environment (never in code).
+# On Render: set GEMINI_API_KEY (+ AGNES_API_KEY for video) in dashboard
+# Environment (never in code).
 import json, os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from agent import (AGENT_NAME, SYSTEM_PROMPT, VIDEO_REPLY, brain, make_image,
-                   parse_image_request, parse_video_request, run_tools)
+from agent import (AGENT_NAME, SYSTEM_PROMPT, VIDEO_HELP_REPLY, brain,
+                   is_video_request, make_image, make_video,
+                   parse_image_request, parse_video_description, run_tools)
 
 HISTORY = []  # in-memory only; resets when server restarts (fine for demo)
 PAGE = """<!doctype html><html><head><meta charset=utf-8>
@@ -19,12 +21,12 @@ form{display:flex;gap:8px;margin-top:10px}input{flex:1;padding:12px;border-radiu
 button{padding:12px 18px;border:0;border-radius:12px;background:#f2c94c;font-weight:700}
 </style></head><body><main><h1>⚡ PIKA PIKA</h1><div id=log>
 <div class="msg bot">Vanakkam Nandhu! Naan PIKA PIKA. Enna help venum?</div></div>
-<form id=f><input id=i placeholder="Type here... e.g. photo: cute cat in forest" autocomplete=off>
+<form id=f><input id=i placeholder="Type here... photo: cute cat | video: cat running" autocomplete=off>
 <button>Send</button></form></main><script>
 const log=document.getElementById('log'),i=document.getElementById('i');
 function add(t,c){const d=document.createElement('div');d.className='msg '+c;d.textContent=t;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
-document.getElementById('f').onsubmit=async e=>{e.preventDefault();const m=i.value.trim();if(!m)return;i.value='';add(m,'me');const w=add('PIKA PIKA thinking...','bot');
-try{const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:m})});const d=await r.json();w.textContent=d.reply||d.error||'Error';if(d.image){const im=document.createElement('img');im.src=d.image;im.style.maxWidth='100%';im.style.borderRadius='12px';w.appendChild(document.createElement('br'));w.appendChild(im);log.scrollTop=log.scrollHeight}}
+document.getElementById('f').onsubmit=async e=>{e.preventDefault();const m=i.value.trim();if(!m)return;i.value='';add(m,'me');const w=add(/^(video|reel)\\s*[:\\-]/i.test(m)?'Video create pannuren Nandhu, konjam minutes aagum...':'PIKA PIKA thinking...','bot');
+try{const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:m})});const d=await r.json();w.textContent=d.reply||d.error||'Error';if(d.image){const im=document.createElement('img');im.src=d.image;im.style.maxWidth='100%';im.style.borderRadius='12px';w.appendChild(document.createElement('br'));w.appendChild(im)}if(d.video){const v=document.createElement('video');v.src=d.video;v.controls=true;v.playsInline=true;v.style.maxWidth='100%';v.style.borderRadius='12px';w.appendChild(document.createElement('br'));w.appendChild(v)}log.scrollTop=log.scrollHeight}
 catch(_){w.textContent='Aiyo, connection problem Nandhu.'}};
 </script></body></html>"""
 
@@ -51,12 +53,22 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, json.dumps({"error": "Message puriyala Nandhu."}))
         if not message:
             return self._send(400, json.dumps({"error": "Empty message Nandhu, edhavadhu type pannunga."}))
+        # Video first: it uses AGNES_API_KEY, not the Gemini key.
+        if is_video_request(message):
+            vid_desc = parse_video_description(message)
+            if not vid_desc:
+                reply, video = VIDEO_HELP_REPLY, None
+            else:
+                result = make_video(vid_desc, os.environ.get("AGNES_API_KEY", "").strip())
+                if "url" in result:
+                    reply, video = "Video ready Nandhu!", result["url"]
+                else:
+                    reply, video = result["error"], None
+            HISTORY.extend([f"Nandhu: {message}", f"{AGENT_NAME}: {reply}"]); del HISTORY[:-20]
+            return self._send(200, json.dumps({"reply": reply, "video": video}))
         api_key = os.environ.get("GEMINI_API_KEY", "").strip()
         if not api_key:
             return self._send(503, json.dumps({"reply": "Aiyo Nandhu, API key set pannala. Render dashboard-la Environment-la GEMINI_API_KEY add pannunga (code-la podaadinga!)."}))
-        if parse_video_request(message):
-            HISTORY.extend([f"Nandhu: {message}", f"{AGENT_NAME}: {VIDEO_REPLY}"]); del HISTORY[:-20]
-            return self._send(200, json.dumps({"reply": VIDEO_REPLY}))
         img_desc = parse_image_request(message)
         if img_desc:
             result = make_image(img_desc, api_key)

@@ -12,19 +12,21 @@ WHAT IT CAN DO NOW
 6. Web chat page (app.py) - phone/browser chat, Render-ready
 7. Photo creation - "photo: cute cat in forest" (Gemini image model;
    PC saves .png file, web shows photo in chat; free limit may block)
-8. Friendly errors - missing key / limit / no internet
+8. Video creation - "video: cute cat running in forest" (Agnes AI free
+   promo API, needs AGNES_API_KEY; vertical 9:16, 720P, ~5 sec, takes
+   a few minutes; web shows player, PC prints link; free promo is
+   roughly 1 video/minute and may end anytime)
+9. Friendly errors - missing key / limit / no internet
 
 WHAT IT CANNOT DO YET
 - WhatsApp / phone calls
 - Email, calendar, booking, payments
 - Browse internet live / control your PC or phone
-- Video creation - needs Veo/paid or separate service, planned next
-  (agent says this honestly if asked, does not fake it)
 - Voice speaking (text only now)
 - Remember forever online (free server memory resets)
 
 NEXT ADDITIONS POSSIBLE
-- Video creation (Veo/paid), voice in/out, WhatsApp, web search, reminders, email help
+- Voice in/out, WhatsApp, web search, reminders, email help
 
 FILES
 agent.py - PC version
