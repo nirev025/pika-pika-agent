@@ -374,6 +374,33 @@ def make_image(description, api_key):
                     "data_b64": inline["data"], "text": text}
     return {"error": text or "Photo varala Nandhu, description maathi try pannunga."}
 
+def make_image_agnes(description, agnes_key):
+    """Call Agnes free image model. Returns {url} or {mime, data_b64} or {error}."""
+    body = {"model": "agnes-image-2.5-flash", "prompt": description,
+            "size": "1024x1024", "n": 1}
+    req = urllib.request.Request("https://apihub.agnes-ai.com/v1/images/generations",
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json",
+                 "Authorization": f"Bearer {agnes_key}"})
+    try:
+        with urllib.request.urlopen(req, timeout=180) as r:
+            out = json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code == 429:
+            return {"error": "Photo free limit konjam wait pannunga Nandhu, oru nimisham kalichu try pannunga."}
+        return {"error": f"Photo error {e.code} Nandhu. Agnes key check panni marupadi try pannunga."}
+    except urllib.error.URLError:
+        return {"error": "Internet illa pola Nandhu. Connection check panni photo marupadi kelu."}
+    try:
+        item = out["data"][0]
+    except (KeyError, IndexError, TypeError):
+        return {"error": "Photo reply puriyala Nandhu, marupadi try pannunga."}
+    if item.get("url"):
+        return {"url": item["url"]}
+    if item.get("b64_json"):
+        return {"mime": "image/png", "data_b64": item["b64_json"]}
+    return {"error": "Photo varala Nandhu, description maathi try pannunga."}
+
 def save_image_file(result):
     """Save image beside script, return file path."""
     ext = ".jpg" if "jpeg" in result["mime"] or "jpg" in result["mime"] else ".png"

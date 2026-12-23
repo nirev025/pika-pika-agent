@@ -5,7 +5,7 @@
 import json, os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from agent import (AGENT_NAME, SYSTEM_PROMPT, VIDEO_HELP_REPLY, brain,
-                   is_video_request, make_image, make_video,
+                   is_video_request, make_image, make_image_agnes, make_video,
                    parse_image_request, parse_video_description, run_tools)
 
 HISTORY = []  # in-memory only; resets when server restarts (fine for demo)
@@ -75,12 +75,16 @@ class Handler(BaseHTTPRequestHandler):
             # Bot just asked for a photo description; bare description = photo.
             img_desc = message
         if img_desc:
-            result = make_image(img_desc, api_key)
+            agnes_key = os.environ.get("AGNES_API_KEY", "").strip()
+            # Agnes free image first (Gemini free plan blocks image); Gemini fallback.
+            result = make_image_agnes(img_desc, agnes_key) if agnes_key \
+                else make_image(img_desc, api_key)
             if "error" in result:
                 reply, image = result["error"], None
             else:
                 reply = "Photo ready Nandhu!"
-                image = f"data:{result['mime']};base64,{result['data_b64']}"
+                image = result.get("url") or \
+                    f"data:{result['mime']};base64,{result['data_b64']}"
             HISTORY.extend([f"Nandhu: {message}", f"{AGENT_NAME}: {reply}"]); del HISTORY[:-20]
             return self._send(200, json.dumps({"reply": reply, "image": image}))
         tool = run_tools(message)
