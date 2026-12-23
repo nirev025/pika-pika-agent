@@ -1,0 +1,33 @@
+PIKA PIKA - Nandhu's Agent
+===========================
+Brain: Gemini free API (gemini-flash-lite-latest)
+Style: Tanglish, short, warm, friendly
+
+WHAT IT CAN DO NOW
+1. Chat / answer questions in Tanglish + English
+2. Memory - remembers last 20 messages (memory.json on PC)
+3. Notes - "note: milk vaanganum" save, "en notes kaattu" list
+4. Calculator - maths like 25*4+10
+5. Date / time - "ippo time enna?"
+6. Web chat page (app.py) - phone/browser chat, Render-ready
+7. Photo creation - "photo: cute cat in forest" (Gemini image model;
+   PC saves .png file, web shows photo in chat; free limit may block)
+8. Friendly errors - missing key / limit / no internet
+
+WHAT IT CANNOT DO YET
+- WhatsApp / phone calls
+- Email, calendar, booking, payments
+- Browse internet live / control your PC or phone
+- Video creation - needs Veo/paid or separate service, planned next
+  (agent says this honestly if asked, does not fake it)
+- Voice speaking (text only now)
+- Remember forever online (free server memory resets)
+
+NEXT ADDITIONS POSSIBLE
+- Video creation (Veo/paid), voice in/out, WhatsApp, web search, reminders, email help
+
+FILES
+agent.py - PC version
+app.py - web version
+README.txt - run + Render deploy steps
+render.yaml - free hosting setup

@@ -1,0 +1,88 @@
+# PIKA PIKA web chat - stdlib only, ready for free Render hosting.
+# Run locally:  set GEMINI_API_KEY=your_key_here  then  python app.py
+# On Render: set GEMINI_API_KEY in dashboard Environment (never in code).
+import json, os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from agent import (AGENT_NAME, SYSTEM_PROMPT, VIDEO_REPLY, brain, make_image,
+                   parse_image_request, parse_video_request, run_tools)
+
+HISTORY = []  # in-memory only; resets when server restarts (fine for demo)
+PAGE = """<!doctype html><html><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>PIKA PIKA</title><style>
+body{font-family:system-ui,sans-serif;background:#fff7e0;margin:0;display:flex;justify-content:center}
+main{width:min(640px,94vw);padding:16px}h1{text-align:center}
+#log{background:#fff;border:2px solid #f2c94c;border-radius:16px;padding:12px;height:60vh;overflow:auto}
+.msg{margin:8px 0;padding:10px 12px;border-radius:14px;white-space:pre-wrap}
+.me{background:#ffe9a8;text-align:right}.bot{background:#eef6ff}
+form{display:flex;gap:8px;margin-top:10px}input{flex:1;padding:12px;border-radius:12px;border:1px solid #ccc;font-size:16px}
+button{padding:12px 18px;border:0;border-radius:12px;background:#f2c94c;font-weight:700}
+</style></head><body><main><h1>⚡ PIKA PIKA</h1><div id=log>
+<div class="msg bot">Vanakkam Nandhu! Naan PIKA PIKA. Enna help venum?</div></div>
+<form id=f><input id=i placeholder="Type here... e.g. photo: cute cat in forest" autocomplete=off>
+<button>Send</button></form></main><script>
+const log=document.getElementById('log'),i=document.getElementById('i');
+function add(t,c){const d=document.createElement('div');d.className='msg '+c;d.textContent=t;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
+document.getElementById('f').onsubmit=async e=>{e.preventDefault();const m=i.value.trim();if(!m)return;i.value='';add(m,'me');const w=add('PIKA PIKA thinking...','bot');
+try{const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:m})});const d=await r.json();w.textContent=d.reply||d.error||'Error';if(d.image){const im=document.createElement('img');im.src=d.image;im.style.maxWidth='100%';im.style.borderRadius='12px';w.appendChild(document.createElement('br'));w.appendChild(im);log.scrollTop=log.scrollHeight}}
+catch(_){w.textContent='Aiyo, connection problem Nandhu.'}};
+</script></body></html>"""
+
+class Handler(BaseHTTPRequestHandler):
+    def _send(self, code, body, ctype="application/json"):
+        data = body if isinstance(body, bytes) else body.encode()
+        self.send_response(code); self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data))); self.end_headers()
+        self.wfile.write(data)
+    def do_GET(self):
+        if self.path in ("/", "/index.html"):
+            self._send(200, PAGE, "text/html; charset=utf-8")
+        elif self.path == "/health":
+            self._send(200, json.dumps({"ok": True, "agent": AGENT_NAME}))
+        else:
+            self._send(404, json.dumps({"error": "Not found"}))
+    def do_POST(self):
+        if self.path != "/chat":
+            return self._send(404, json.dumps({"error": "Not found"}))
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+            message = str(json.loads(self.rfile.read(length) or b"{}").get("message", "")).strip()
+        except Exception:
+            return self._send(400, json.dumps({"error": "Message puriyala Nandhu."}))
+        if not message:
+            return self._send(400, json.dumps({"error": "Empty message Nandhu, edhavadhu type pannunga."}))
+        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+        if not api_key:
+            return self._send(503, json.dumps({"reply": "Aiyo Nandhu, API key set pannala. Render dashboard-la Environment-la GEMINI_API_KEY add pannunga (code-la podaadinga!)."}))
+        if parse_video_request(message):
+            HISTORY.extend([f"Nandhu: {message}", f"{AGENT_NAME}: {VIDEO_REPLY}"]); del HISTORY[:-20]
+            return self._send(200, json.dumps({"reply": VIDEO_REPLY}))
+        img_desc = parse_image_request(message)
+        if img_desc:
+            result = make_image(img_desc, api_key)
+            if "error" in result:
+                reply, image = result["error"], None
+            else:
+                reply = "Photo ready Nandhu!"
+                image = f"data:{result['mime']};base64,{result['data_b64']}"
+            HISTORY.extend([f"Nandhu: {message}", f"{AGENT_NAME}: {reply}"]); del HISTORY[:-20]
+            return self._send(200, json.dumps({"reply": reply, "image": image}))
+        tool = run_tools(message)
+        prompt = SYSTEM_PROMPT + "\n\n"
+        if HISTORY:
+            prompt += "Old conversation:\n" + "\n".join(HISTORY[-8:]) + "\n\n"
+        prompt += f"Nandhu: {message}\n"
+        if tool:
+            prompt += f"[Tool result: {tool}]\n"
+        prompt += f"{AGENT_NAME}:"
+        reply = brain(prompt, api_key)
+        HISTORY.extend([f"Nandhu: {message}", f"{AGENT_NAME}: {reply}"])
+        del HISTORY[:-20]
+        self._send(200, json.dumps({"reply": reply}))
+    def log_message(self, *args):
+        pass
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "8000"))
+    print(f"{AGENT_NAME} web chat on port {port}")
+    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
