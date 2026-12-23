@@ -24,10 +24,14 @@ button{padding:12px 18px;border:0;border-radius:12px;background:#f2c94c;font-wei
 <form id=f><input id=i placeholder="Type here... photo: cute cat | video: cat running" autocomplete=off>
 <button>Send</button></form></main><script>
 const log=document.getElementById('log'),i=document.getElementById('i');
-function add(t,c){const d=document.createElement('div');d.className='msg '+c;d.textContent=t;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
+let saved=[];try{saved=JSON.parse(localStorage.getItem('pikaChat')||'[]')}catch(_){}
+function save(){try{localStorage.setItem('pikaChat',JSON.stringify(saved.slice(-60)))}catch(_){}}
+function media(d,src,isVideo){const el=document.createElement(isVideo?'video':'img');el.src=src;if(isVideo){el.controls=true;el.playsInline=true}el.style.maxWidth='100%';el.style.borderRadius='12px';d.appendChild(document.createElement('br'));d.appendChild(el)}
+function add(t,c,img,vid,skip){const d=document.createElement('div');d.className='msg '+c;d.textContent=t;if(img)media(d,img,false);if(vid)media(d,vid,true);log.appendChild(d);log.scrollTop=log.scrollHeight;if(!skip){saved.push({t,c,img:img&&img.length<200000?img:null,vid:vid||null});save()}return d}
+saved.forEach(m=>add(m.t,m.c,m.img,m.vid,true));log.scrollTop=log.scrollHeight;
 document.getElementById('f').onsubmit=async e=>{e.preventDefault();const m=i.value.trim();if(!m)return;i.value='';add(m,'me');const w=add(/^(video|reel)\\s*[:\\-]/i.test(m)?'Video create pannuren Nandhu, konjam minutes aagum...':'PIKA PIKA thinking...','bot');
-try{const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:m})});const d=await r.json();w.textContent=d.reply||d.error||'Error';if(d.image){const im=document.createElement('img');im.src=d.image;im.style.maxWidth='100%';im.style.borderRadius='12px';w.appendChild(document.createElement('br'));w.appendChild(im)}if(d.video){const v=document.createElement('video');v.src=d.video;v.controls=true;v.playsInline=true;v.style.maxWidth='100%';v.style.borderRadius='12px';w.appendChild(document.createElement('br'));w.appendChild(v)}log.scrollTop=log.scrollHeight}
-catch(_){w.textContent='Aiyo, connection problem Nandhu.'}};
+try{const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:m})});const d=await r.json();w.textContent=d.reply||d.error||'Error';if(d.image)media(w,d.image,false);if(d.video)media(w,d.video,true);saved[saved.length-1]={t:w.firstChild.textContent,c:'bot',img:d.image&&d.image.length<200000?d.image:null,vid:d.video||null};save();log.scrollTop=log.scrollHeight}
+catch(_){w.textContent='Aiyo, connection problem Nandhu.';saved[saved.length-1]={t:w.textContent,c:'bot'};save()}};
 </script></body></html>"""
 
 class Handler(BaseHTTPRequestHandler):
