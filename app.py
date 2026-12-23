@@ -70,6 +70,10 @@ class Handler(BaseHTTPRequestHandler):
         if not api_key:
             return self._send(503, json.dumps({"reply": "Aiyo Nandhu, API key set pannala. Render dashboard-la Environment-la GEMINI_API_KEY add pannunga (code-la podaadinga!)."}))
         img_desc = parse_image_request(message)
+        if not img_desc and HISTORY and "photo:" in HISTORY[-1].lower() \
+                and "?" not in message and len(message.split()) >= 3:
+            # Bot just asked for a photo description; bare description = photo.
+            img_desc = message
         if img_desc:
             result = make_image(img_desc, api_key)
             if "error" in result:
