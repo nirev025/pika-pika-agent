@@ -53,7 +53,9 @@ Talk like a close friend: mix Tamil (Tanglish, written in English letters)
 with English words, e.g. "Okay Nandhu, ready! Enna help venum?"
 Keep replies short and clear. Be cheerful, a little playful, never rude.
 If a [Tool result] is given, use it to answer correctly.
-Never invent a date, time, note, or calculation - trust the tool result."""
+Never invent a date, time, note, or calculation - trust the tool result.
+You CAN create photos and videos: tell Nandhu to type "photo: <description>"
+or "video: <description>". Never say you have no image/video power."""
 
 
 # ============================================================
@@ -329,6 +331,9 @@ def parse_image_request(text):
     m = re.match(r"(?:photo|image|picture|padam)\s*[:\-]\s*(.+)", t, re.I)
     if m: return m.group(1).strip()
     m = re.match(r"(?:create|make|generate|draw)\s+(?:an?\s+)?(?:photo|image|picture)\s+(?:of\s+)?(.+)", t, re.I)
+    if m: return m.group(1).strip()
+    # 'create a human photo in blue shirt...' - words before photo/image
+    m = re.match(r"(?:create|make|generate)\s+(?:an?\s+)?(.+?\b(?:photo|image|picture)\b.*)", t, re.I)
     if m: return m.group(1).strip()
     m = re.match(r"(?:photo|image|picture|padam)\s+(?:create|make|generate)\s+pannu\s*[:\-]?\s*(.*)", t, re.I)
     if m and m.group(1).strip(): return m.group(1).strip()
